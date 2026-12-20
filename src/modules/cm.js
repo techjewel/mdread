@@ -6,47 +6,14 @@
    straight back to files on disk (often under git): opening a file and saving it
    must never reformat it. */
 
-import { EditorState, EditorSelection, Compartment, Transaction, Prec } from "@codemirror/state";
+import { EditorState, Compartment, Transaction, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder, drawSelection } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { syntaxHighlighting, indentUnit } from "@codemirror/language";
 import { markdownLanguage, markdownKeymap, pasteURLAsLink } from "@codemirror/lang-markdown";
 import { classHighlighter } from "@lezer/highlight";
-
-/* ---------------- formatting commands ---------------- */
-
-const format = (view, spec) => {
-  view.dispatch(view.state.update(spec, { userEvent: "input.format", scrollIntoView: true }));
-  return true;
-};
-
-// Wrap every selection in pre/post, keeping the original text selected (or the
-// caret between the markers when nothing was selected).
-const wrapSel = (pre, post) => (view) =>
-  format(
-    view,
-    view.state.changeByRange((r) => ({
-      changes: [
-        { from: r.from, insert: pre },
-        { from: r.to, insert: post },
-      ],
-      range: EditorSelection.range(r.from + pre.length, r.to + pre.length),
-    })),
-  );
-
-// [selection](url), with "url" selected so the next paste or keystroke fills it.
-const linkSel = (view) =>
-  format(
-    view,
-    view.state.changeByRange((r) => {
-      const text = view.state.sliceDoc(r.from, r.to) || "text";
-      const url = r.from + text.length + 3;
-      return {
-        changes: { from: r.from, to: r.to, insert: `[${text}](url)` },
-        range: EditorSelection.range(url, url + 3),
-      };
-    }),
-  );
+import { livePreview } from "./cm-live.js";
+import { toggleWrap, toggleHeading, linkSel, selectionToolbar } from "./cm-toolbar.js";
 
 /* ---------------- the view ---------------- */
 
@@ -56,21 +23,28 @@ const linkSel = (view) =>
    its transaction with a userEvent ("input", "delete", "undo", …), while
    setText/replaceText dispatch untagged, as does y-codemirror for a peer's edit —
    collab.js renders and marks those itself. */
-export function mountEditor(parent, text, { onEdit, onImages }) {
+export function mountEditor(parent, text, { onEdit, onImages, live = true }) {
   /* Undo history lives in a compartment because co-editing replaces it: in a
      room, undo goes through Yjs's UndoManager so it only ever undoes your own
      edits, never a peer's. `collabExt` is remembered so setText(), which builds
      a fresh EditorState, keeps whichever one is active. */
   const historySlot = new Compartment();
+  const liveSlot = new Compartment();
   const localHistory = [history(), keymap.of(historyKeymap)];
   let collabExt = null;
+  let isLive = live;
 
   const extensions = () => [
     // Mod-i must outrank defaultKeymap, which binds it to selectParentSyntax.
     keymap.of([
-      { key: "Mod-b", run: wrapSel("**", "**") },
-      { key: "Mod-i", run: wrapSel("*", "*") },
+      { key: "Mod-b", run: toggleWrap("**") },
+      { key: "Mod-i", run: toggleWrap("*") },
+      { key: "Mod-Shift-x", run: toggleWrap("~~") },
+      { key: "Mod-`", run: toggleWrap("`") },
       { key: "Mod-k", run: linkSel },
+      { key: "Mod-Alt-1", run: toggleHeading(1) },
+      { key: "Mod-Alt-2", run: toggleHeading(2) },
+      { key: "Mod-Alt-3", run: toggleHeading(3) },
     ]),
     /* GFM, assembled from lang-markdown's parts rather than its markdown() helper,
        which statically imports the HTML, CSS and JavaScript parsers (~40 KB gz)
@@ -80,6 +54,8 @@ export function mountEditor(parent, text, { onEdit, onImages }) {
     Prec.high(keymap.of(markdownKeymap)),
     pasteURLAsLink,
     syntaxHighlighting(classHighlighter),
+    liveSlot.of(isLive ? livePreview : []),
+    selectionToolbar,
     historySlot.of(collabExt ?? localHistory),
     keymap.of([indentWithTab, ...defaultKeymap]),
     indentUnit.of("  "),
@@ -87,7 +63,7 @@ export function mountEditor(parent, text, { onEdit, onImages }) {
     EditorView.lineWrapping,
     drawSelection(),
     placeholder("# Start writing…"),
-    EditorView.contentAttributes.of({ spellcheck: "false", "aria-label": "Markdown source" }),
+    EditorView.contentAttributes.of({ spellcheck: "true", "aria-label": "Markdown editor" }),
     EditorView.domEventHandlers({
       paste(e) {
         const images = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
@@ -157,6 +133,11 @@ export function mountEditor(parent, text, { onEdit, onImages }) {
     setCollab(ext) {
       collabExt = ext;
       view.dispatch({ effects: historySlot.reconfigure(ext ?? localHistory) });
+    },
+
+    setLive(next) {
+      isLive = !!next;
+      view.dispatch({ effects: liveSlot.reconfigure(isLive ? livePreview : []) });
     },
   };
 }

@@ -33,6 +33,15 @@ export function onKey(e) {
     openFolder();
     return;
   }
+  if (meta && e.shiftKey && e.key.toLowerCase() === "e") {
+    e.preventDefault();
+    if (!state.shared && app.dataset.mode !== "read") {
+      prefs.editorStyle = prefs.editorStyle === "source" ? "live" : "source";
+      savePrefs();
+      applyPrefs();
+    }
+    return;
+  }
   if (meta && e.key.toLowerCase() === "e") {
     e.preventDefault();
     // The mode switcher is hidden while reading a share, so honouring this

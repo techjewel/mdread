@@ -6,10 +6,10 @@
    Until then the text is held in `pending`, so opening, reading and saving
    documents never wait on the editor. */
 
-import { state } from "./state.js";
+import { state, prefs } from "./state.js";
 import { app, editor } from "./dom.js";
 import { debounce } from "./util.js";
-import { renderMarkdown } from "./markdown.js";
+import { patchMarkdown } from "./markdown.js";
 import { deriveDraftTitle, updateSub } from "./document.js";
 import { refreshTreeState } from "./tree.js";
 import { saveImages } from "./assets.js";
@@ -17,12 +17,13 @@ import { saveImages } from "./assets.js";
 let cm = null; // the mounted editor, once loaded
 let pending = ""; // the buffer's text until then
 let loading = null;
+let liveMode = prefs.editorStyle !== "source";
 
 const liveRender = debounce(() => {
   if (!state.current) return;
   const text = getText();
   state.current.content = text;
-  if (app.dataset.mode === "split") renderMarkdown(text);
+  if (app.dataset.mode === "split") patchMarkdown(text);
   deriveDraftTitle(state.current);
   markDirty();
 }, 140);
@@ -38,7 +39,7 @@ function markDirty() {
 // Load and mount CodeMirror (once), seeded with whatever text is pending.
 export function loadEditor() {
   loading ??= import("./cm.js").then(({ mountEditor }) => {
-    cm = mountEditor(editor, pending, { onEdit: liveRender, onImages: insertImages });
+    cm = mountEditor(editor, pending, { onEdit: liveRender, onImages: insertImages, live: liveMode });
     return cm;
   });
   return loading;
@@ -82,4 +83,9 @@ export async function focusEditor({ end = false } = {}) {
    go back to local undo. Only valid once loadEditor() has resolved. */
 export function setCollab(ext) {
   cm?.setCollab(ext);
+}
+
+export function setEditorLive(on) {
+  liveMode = !!on;
+  cm?.setLive(liveMode);
 }

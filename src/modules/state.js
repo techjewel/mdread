@@ -22,6 +22,7 @@ export const prefs = Object.assign(
     width: 72, // widest by default
     dropcap: false,
     toc: false,
+    editorStyle: "live", // "live" (Obsidian-style Live Preview) | "source"
   },
   readJSON(PREFS_KEY)
 );

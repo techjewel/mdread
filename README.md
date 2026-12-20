@@ -19,9 +19,18 @@ Deploys to Cloudflare in one command.
 - 📖 **Read** — typography tuned for hours of long-form reading, using your OS's
   native reading serif (New York on Apple, Georgia elsewhere — no web fonts to
   download): comfortable measure and leading, oldstyle figures, a table of contents
-  with scroll-spy, and a reading-progress bar.
-- ✍️ **Edit** — Read / Split / Edit views. On Chrome & Edge, **Save writes straight
-  back to the original file on disk** (File System Access API). Elsewhere it downloads.
+  with scroll-spy, a reading-progress bar, GitHub alerts & Obsidian callouts,
+  sideways-scrolling wide tables, local images stored beside your document, and
+  clean **Print / Save as PDF**.
+- ✍️ **Edit** — Read / Split / Edit views powered by CodeMirror 6 (lazy-loaded on
+  first edit) with **Obsidian-style Live Preview** by default (rich headings, inline
+  formatting, clickable checkboxes, callouts, and a floating selection toolbar—syntax
+  reveals smoothly when your cursor touches it, with a one-click **Live / Source**
+  toggle), byte-for-byte saves, and image paste/drop into `assets/`. On Chrome & Edge,
+  **Save writes straight back to the original file on disk** (File System Access API).
+  Elsewhere it downloads.
+- 🔗 **Navigate** — `[[wiki links]]`, in-place relative `.md` links, automatic
+  "Linked from" backlinks, and full-text search across open files (`⇧⌘F`).
 - ⬇️ **Download** any document as a clean `.md`.
 - 🔐 **Share** a file or a whole folder with a link. The document is encrypted in your
   browser (AES-GCM) and the key travels in the URL *fragment*, which browsers never
@@ -52,10 +61,11 @@ Everything runs client-side with three small markdown libraries
 ([marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify),
 [highlight.js](https://highlightjs.org)) bundled and self-hosted, and **system fonts
 only** — no third-party requests at runtime, ever. The only network call the app ever
-makes is to its own origin, and only when you create or open a share link, or join a
-co-editing room. ([Yjs](https://yjs.dev), the CRDT behind co-editing, is a fourth —
-bundled into its own chunk that is fetched only when you actually open a room, so a
-reader never downloads it.)
+makes is to its own origin, and only when you create or open a share link, join a
+co-editing room, or sync your vault. [CodeMirror 6](https://codemirror.net) (editing)
+and [Yjs](https://yjs.dev) (CRDT co-editing) are bundled into their own lazy chunks
+and fetched only when you actually edit or open a room, so a pure reader never
+downloads them.
 
 ## Develop locally
 
@@ -175,10 +185,13 @@ command `npm run build`, output directory `dist`.
 | `⌘/Ctrl + S` | Save (to disk, or download) |
 | `⇧ + ⌘/Ctrl + S` | Share (end-to-end encrypted link) |
 | `⌘/Ctrl + E` | Toggle edit |
+| `⇧ + ⌘/Ctrl + E` | Toggle Live Preview / Source (while editing) |
 | `⌘/Ctrl + \` | Toggle sidebar |
 | `t` | Toggle table of contents |
 | `f` | Focus mode |
 | `/` | Search files |
+| `⇧ + ⌘/Ctrl + F` | Search inside files |
+| `⌘/Ctrl + P` | Print / Save as PDF |
 | `Esc` | Exit focus / close popover |
 
 ## Project layout
@@ -191,8 +204,15 @@ src/
                       save, markdown, recents, scroll, view, ui, keyboard, …
     crypto.js         AES-GCM, gzip, and PBKDF2 primitives (pure, no app state)
     share.js          bundle format, share dialog, and the shared-link viewer
-    collab.js         live co-editing — the CRDT, the textarea binding, the room socket
-    vault.js          sign-in, master-password unlock, and share-list sync
+    collab.js         live co-editing — the CRDT, CodeMirror 6 binding, and room socket
+    vault-store.js    vault state, key lifecycle, conflict-safe sync, and document storage
+    vault.js          vault UI — sidebar preview, searchable vault dialog, and account panes
+    cm.js             CodeMirror 6 editor setup (lazy-loaded on first edit)
+    cm-live.js        Obsidian-style Live Preview decorations for CodeMirror 6
+    cm-toolbar.js     floating formatting toolbar and smart wrap/block commands
+    assets.js         local images beside the doc, plus paste/drop into assets/
+    search.js         full-text search across open files (⇧⌘F)
+    links.js          [[wiki links]], in-place .md links, and backlinks
   styles/             SCSS partials assembled by main.scss (themes, typography, layout)
 public/               static assets copied verbatim: icons, manifest, og-image
 worker/

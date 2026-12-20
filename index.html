@@ -190,6 +190,10 @@
         </section>
         <section class="editor-pane" id="editorPane">
           <div id="editor" class="editor"></div>
+          <div class="seg editor-style-pill" role="group" aria-label="Editor style">
+            <button data-editor-val="live" class="is-on" title="Live preview — rich formatting as you type (⇧⌘E)">Live</button>
+            <button data-editor-val="source" title="Raw Markdown source (⇧⌘E)">Source</button>
+          </div>
         </section>
       </div>
 
@@ -303,6 +307,13 @@
       <div class="seg seg--wide" role="group">
         <button data-font-val="serif" class="is-on">Serif</button>
         <button data-font-val="sans">Sans</button>
+      </div>
+    </div>
+    <div class="popover__row">
+      <span class="popover__label">Editor</span>
+      <div class="seg seg--wide" role="group">
+        <button data-editor-val="live" class="is-on">Live</button>
+        <button data-editor-val="source">Source</button>
       </div>
     </div>
     <div class="popover__row">

@@ -45,13 +45,22 @@
 .app[data-mode="edit"] .reading-scroll { display: none; }
 .app[data-mode="split"] .reading-scroll { border-left: 1px solid var(--line); order: 2; }
 
-.editor-pane { display: none; height: 100%; min-height: 0; }
+.editor-pane { display: none; position: relative; height: 100%; min-height: 0; }
 .app[data-mode="edit"] .editor-pane,
 .app[data-mode="split"] .editor-pane { display: block; }
 
+/* Whisper-quiet Live / Source switch tucked into the bottom-right corner of the editor. */
+.editor-style-pill {
+  position: absolute; right: 1rem; bottom: 1rem; z-index: 20;
+  opacity: .72; transition: opacity .16s var(--ease);
+  box-shadow: var(--shadow);
+}
+.editor-style-pill:hover, .editor-style-pill:focus-within { opacity: 1; }
+
 /* CodeMirror mounts inside #editor. Its own base theme is injected at runtime
    with two-class selectors, so these rules carry a third to win. The scroller
-   spans the pane (scrollbar at the edge); the text column is held to 50rem. */
+   spans the pane (scrollbar at the edge); the text column is held to 50rem in
+   Source mode and var(--measure) in Live Preview so Edit mirrors Read. */
 .editor { height: 100%; background: var(--paper); color: var(--ink); }
 .editor .cm-editor { height: 100%; background: none; }
 .editor .cm-editor.cm-focused { outline: none; }
@@ -76,3 +85,156 @@
 .editor .tok-link, .editor .tok-labelName { color: var(--accent); }
 .editor .tok-url { color: var(--ink-faint); text-decoration: underline; text-decoration-color: var(--line-2); }
 .editor .tok-comment { color: var(--c-com); font-style: italic; }
+
+/* ---------------- Obsidian-style Live Preview ---------------- */
+.app[data-editor="live"] .editor .cm-editor .cm-scroller {
+  font-family: var(--body);
+  font-size: calc(1.16rem * var(--reading-scale));
+  line-height: 1.78;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  letter-spacing: .002em;
+}
+.app[data-mode="split"][data-editor="live"] .editor .cm-editor .cm-scroller {
+  font-size: calc(1.04rem * var(--reading-scale));
+}
+.app[data-editor="live"] .editor .cm-editor .cm-content {
+  max-width: var(--measure);
+}
+
+/* Headings */
+.editor .cm-live-h {
+  font-family: var(--display); font-weight: 600; color: var(--ink);
+  letter-spacing: -.006em;
+}
+.editor .cm-live-h1 { font-size: 2.15em; line-height: 1.18; padding: .45em 0 .18em; letter-spacing: -.014em; }
+.editor .cm-live-h2 { font-size: 1.56em; line-height: 1.24; padding: .55em 0 .22em; border-bottom: 1px solid var(--line); }
+.editor .cm-live-h3 { font-size: 1.26em; line-height: 1.3; padding: .42em 0 .12em; }
+.editor .cm-live-h4 { font-size: 1.08em; font-weight: 700; padding: .32em 0 .08em; }
+.editor .cm-live-h5,
+.editor .cm-live-h6 {
+  font-family: var(--ui); font-size: .82em; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--ink-soft); padding: .5em 0 .1em;
+}
+
+/* Inline formatting */
+.editor .cm-live-strong { font-weight: 650; }
+.editor .cm-live-em { font-style: italic; }
+.editor .cm-live-strike { text-decoration: line-through; color: var(--ink-faint); }
+.editor .cm-live-code {
+  font-family: var(--mono); font-size: .85em;
+  background: var(--c-bg); padding: .08em .38em; border-radius: 5px;
+  border: 1px solid var(--line); color: var(--ink);
+}
+.editor .cm-live-link {
+  color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 2.5px; text-decoration-color: var(--accent-soft);
+  cursor: pointer;
+}
+.editor .cm-live-link:hover { text-decoration-color: var(--accent); }
+.editor .cm-live-wikilink {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  padding: .03em .34em; border-radius: 4px;
+}
+.editor .cm-live-img-chip {
+  display: inline-flex; align-items: center; gap: .25em;
+  font-family: var(--ui); font-size: .78em; color: var(--ink-soft);
+  background: var(--paper-2); border: 1px solid var(--line);
+  border-radius: 6px; padding: .05em .5em; vertical-align: baseline;
+}
+
+/* Lists & interactive task checkboxes */
+.editor .cm-live-bullet { color: var(--ink-faint); padding-right: .15em; font-weight: 700; }
+.editor .cm-live-check-wrap { display: inline-flex; align-items: center; margin-right: .32em; vertical-align: -.15em; }
+.editor .cm-live-check {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  width: 1.08em; height: 1.08em; margin: 0;
+  border: 1.5px solid var(--line-2); border-radius: 5px;
+  background-color: var(--paper);
+  background-repeat: no-repeat; background-position: center; background-size: 78%;
+  transition: background-color .14s var(--ease), border-color .14s var(--ease);
+}
+.editor .cm-live-check:hover { border-color: var(--accent); }
+.editor .cm-live-check:checked {
+  background-color: var(--accent); border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+.editor .cm-live-task-done { color: var(--ink-faint); text-decoration: line-through; }
+
+/* Blockquotes & Callouts */
+.editor .cm-line.cm-live-quote {
+  border-left: 3px solid var(--accent-soft);
+  padding-left: 1.15em;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+.editor .cm-line.cm-live-callout {
+  --callout: var(--accent);
+  border-left: 3px solid var(--callout);
+  background: color-mix(in srgb, var(--callout) 7%, transparent);
+  padding-left: 1.1em; padding-right: .9em;
+  color: var(--ink);
+}
+.editor .cm-line.cm-live-callout-first { border-top-right-radius: var(--radius); padding-top: .5em; }
+.editor .cm-line.cm-live-callout-last { border-bottom-right-radius: var(--radius); padding-bottom: .5em; }
+.editor .cm-line.cm-live-callout-note { --callout: var(--c-var); }
+.editor .cm-line.cm-live-callout-tip { --callout: var(--c-str); }
+.editor .cm-line.cm-live-callout-important { --callout: var(--accent); }
+.editor .cm-line.cm-live-callout-warning { --callout: var(--c-num); }
+.editor .cm-line.cm-live-callout-caution { --callout: color-mix(in srgb, var(--c-kw), #e5484d 55%); }
+.editor .cm-live-callout-title {
+  font-family: var(--ui); font-size: .82em; font-weight: 600;
+  letter-spacing: .02em; color: var(--callout);
+}
+
+/* Fenced code blocks */
+.editor .cm-line.cm-live-codeblock {
+  font-family: var(--mono); font-size: .84em; line-height: 1.62;
+  background: var(--c-bg);
+  padding-left: 1.1em; padding-right: 1.1em;
+  border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+}
+.editor .cm-line.cm-live-codeblock-first {
+  border-top: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding-top: .55em;
+}
+.editor .cm-line.cm-live-codeblock-last {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 var(--radius) var(--radius);
+  padding-bottom: .55em;
+}
+.editor .cm-line.cm-live-fence { color: var(--ink-faint); font-size: .76em; }
+
+/* Horizontal rule */
+.editor .cm-live-hr {
+  display: inline-block; width: 100%; text-align: center;
+  color: var(--ink-faint); letter-spacing: .6em; font-size: .8em;
+  padding: .85em 0;
+}
+
+/* ---------------- Floating formatting toolbar ---------------- */
+.editor .cm-tooltip:has(.cm-fmtbar) {
+  background: none; border: none; z-index: 40;
+}
+.editor .cm-editor:not(.cm-focused) .cm-tooltip:has(.cm-fmtbar) { display: none; }
+.cm-fmtbar {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 3px 4px; border-radius: 9px;
+  background: var(--paper); border: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+  margin-bottom: 6px;
+}
+.cm-fmtbar__btn {
+  min-width: 1.7rem; height: 1.7rem; padding: 0 .4rem; border-radius: 6px;
+  font-family: var(--ui); font-size: .72rem; font-weight: 500;
+  color: var(--ink-soft); transition: background .12s, color .12s;
+  display: inline-grid; place-items: center;
+}
+.cm-fmtbar__btn:hover { background: var(--paper-2); color: var(--ink); }
+.cm-fmtbar__btn.is-on { background: var(--accent-soft); color: var(--accent); }
+.cm-fmtbar__b { font-family: var(--serif); font-weight: 700; font-size: .82rem; }
+.cm-fmtbar__i { font-family: var(--serif); font-style: italic; font-size: .84rem; }
+.cm-fmtbar__s { text-decoration: line-through; }
+.cm-fmtbar__code { font-size: .68rem; }
+.cm-fmtbar__sep { width: 1px; height: 1rem; background: var(--line); margin: 0 2px; }

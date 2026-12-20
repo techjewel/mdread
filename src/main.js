@@ -77,10 +77,17 @@ function wire() {
       applyPrefs();
     })
   );
-  // font + dropcap + sliders
+  // font + editor style + dropcap + sliders
   $$("[data-font-val]").forEach((b) =>
     b.addEventListener("click", () => {
       prefs.font = b.dataset.fontVal;
+      savePrefs();
+      applyPrefs();
+    })
+  );
+  $$("[data-editor-val]").forEach((b) =>
+    b.addEventListener("click", () => {
+      prefs.editorStyle = b.dataset.editorVal;
       savePrefs();
       applyPrefs();
     })

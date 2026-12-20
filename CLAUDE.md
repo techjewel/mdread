@@ -42,17 +42,19 @@ npm install
 npm run dev       # Vite dev server, hot reload → http://localhost:5173  (no Worker: /api/* is absent, sharing disabled)
 npm run dev:worker# vite build && wrangler dev → http://localhost:8787   (the real thing, KV simulated locally)
 npm run build     # bundle + compile SCSS → ./dist
-npm test          # Vitest, Node only: crypto, share-bundle format, image refs
+npm test          # Vitest: crypto, bundle, refs, worker API, DO room, vault sync, markdown
 npm run preview   # serve ./dist as deployed → http://localhost:4173     (also no Worker)
 npm run deploy        # vite build → wrangler deploy (Cloudflare Workers Assets)
 npm run deploy:pages  # vite build → wrangler pages deploy dist  (static only — no share API)
 ```
 
-No lint. **Tests cover only the pure modules** (`crypto.js`, `bundle.js`, `refs.js`) and run in
-plain Node — keep those modules free of DOM and app-state imports so they stay testable. UI is
-verified by hand. `test/fixtures/v1-bundle.json` is a share sealed by the first bundle format:
-**never regenerate it** — it is what proves links already sent still open. If a change breaks
-it, the change is wrong, not the fixture.
+No lint. **Tests cover the pure modules (`crypto.js`, `bundle.js`, `refs.js`),
+`vault-store.js` merge/conflict sync, the `worker/` API & Durable Object room compaction,
+and `markdown.js` sanitization/patching (via jsdom).** Keep the pure modules and
+`vault-store.js` free of DOM imports so they stay testable in plain Node. Full UI flows
+are still verified by hand. `test/fixtures/v1-bundle.json` is a share sealed by the first
+bundle format: **never regenerate it** — it is what proves links already sent still open.
+If a change breaks it, the change is wrong, not the fixture.
 
 To verify a change: `npm run build` (Rolldown errors on any
 unresolved import, so a green build means the module graph is sound), then `npm run preview`
@@ -74,13 +76,15 @@ All behaviour lives in `src/modules/*.js` — plain ES modules, one concern each
 - `state.js` — the mutable `state` object, persisted `prefs`, reading `positions`
 - `idb.js` — IndexedDB key/value store · `util.js` — pure helpers
 - `markdown.js` — render pipeline · `files.js` / `tree.js` / `document.js` — sources, file tree, open/new doc
-- `editor.js` / `save.js` — editing + saving · `cm.js` — CodeMirror 6, see below · `view.js` / `scroll.js` / `ui.js` — modes, prefs, progress, toasts
+- `editor.js` / `save.js` — editing + saving · `cm.js` / `cm-live.js` / `cm-toolbar.js` — CodeMirror 6 + Live Preview + selection toolbar, see below · `view.js` / `scroll.js` / `ui.js` — modes, prefs, progress, toasts
 - `crypto.js` — AES-GCM, gzip, and PBKDF2 primitives, pure bytes-in/bytes-out
 - `share.js` — the share dialog, building/mounting bundles, and `bootShare()` (the shared-link viewer)
 - `bundle.js` — the share bundle wire format (pure; `assets` carries images, additive to v1) ·
   `refs.js` — finding/resolving image paths and doc links, plus the `[[wiki link]]` marked
   extension (pure; registered on the shared `marked` instance at import)
-- `vault.js` — sign-in, master-password unlock, share-list sync, and vault documents
+- `vault-store.js` — pure (DOM-free) vault state, key persistence, merge, optimistic-concurrency
+  sync (`x-mdread-if-version` / 409 merge-retry), and document CRUD
+- `vault.js` — vault UI: sign-in, master-password unlock, sidebar preview, and full vault dialog
   (`data-vault` panes in the account dialog, `data-state` on the sidebar vault panel;
   account controls live in the vault dialog footer, not the sidebar)
 - `assets.js` — local images (resolve beside the doc, paste/drop into `assets/`) · `search.js` — search inside files (⇧⌘F)
@@ -96,7 +100,7 @@ from `main.js`'s `wire()`.
 
 **State-driven UI is the central pattern.** JS never toggles classes for layout; it sets `data-*`
 attributes and the SCSS reacts. UI state lives in attributes on `<html>` and `#app`: `data-theme`,
-`data-dropcap`, `data-mode` (read/split/edit), `data-sidebar`, `data-focus`, `data-has-doc`,
+`data-dropcap`, `data-mode` (read/split/edit), `data-editor` (live/source), `data-sidebar`, `data-focus`, `data-has-doc`,
 `data-toc`, `data-shared` (`loading`/`on`/`error`). `applyPrefs()` in `view.js` is the single
 place preferences flow into DOM attributes/CSS custom properties.
 
@@ -125,7 +129,7 @@ share), `markread:vault:email` (to prefill the unlock form), and `markread:vault
 `markread:vault:docs:removed` (the document *index* only — never document bodies). None of this
 leaves the device except as ciphertext in the vault.
 
-**The derived vault key** lives in a module-level variable in `vault.js` and, unless the user
+**The derived vault key** lives in a module-level variable in `vault-store.js` and, unless the user
 unticks "Stay unlocked on this device", is also kept in IndexedDB under `vaultKey`. That is
 only acceptable because `deriveVaultKey` creates it **non-extractable** — structured clone
 keeps it usable while `exportKey` throws `InvalidAccessError`, so neither we nor injected

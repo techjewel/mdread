@@ -4,7 +4,7 @@
 
 import { state, prefs } from "./state.js";
 import { $, $$, app, docName } from "./dom.js";
-import { getText, replaceText, focusEditor } from "./editor.js";
+import { getText, replaceText, focusEditor, setEditorLive } from "./editor.js";
 import { renderMarkdown } from "./markdown.js";
 
 export function setMode(mode) {
@@ -29,9 +29,13 @@ export function applyPrefs() {
   document.documentElement.style.setProperty("--reading-scale", (prefs.size / 100).toFixed(2));
   document.documentElement.style.setProperty("--measure", prefs.width + "rem");
   app.dataset.toc = prefs.toc ? "on" : "off";
+  const editorStyle = prefs.editorStyle === "source" ? "source" : "live";
+  app.dataset.editor = editorStyle;
+  setEditorLive(editorStyle === "live");
 
   $$("[data-theme-val]").forEach((b) => b.classList.toggle("is-on", b.dataset.themeVal === prefs.theme));
   $$("[data-font-val]").forEach((b) => b.classList.toggle("is-on", b.dataset.fontVal === prefs.font));
+  $$("[data-editor-val]").forEach((b) => b.classList.toggle("is-on", b.dataset.editorVal === editorStyle));
   $("#sizeRange").value = prefs.size;
   $("#widthRange").value = prefs.width;
   $("#dropcapToggle").setAttribute("aria-checked", String(prefs.dropcap));
