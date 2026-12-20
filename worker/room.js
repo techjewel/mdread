@@ -11,16 +11,19 @@
  * eventually consistent and has no sockets.
  */
 
-const T = {
+export const T = {
   UPDATE: 1, // both ways: one sealed CRDT update
-  SNAPSHOT: 2, // client -> server: sealed full state, replaces the log
+  SNAPSHOT: 2, // client -> server (legacy): sealed full state, replaces the log
   SYNCED: 3, // server -> client: history replay finished
   PEERS: 4, // server -> client: how many sockets are open
-  COMPACT: 5, // server -> client: log is long, please send a snapshot
+  COMPACT: 5, // server -> client: log is long, please send a snapshot (4-byte BE cutoff seq)
+  SNAPSHOT_AT: 6, // client -> server: 4-byte BE cutoff seq + sealed state, replaces keys < cutoff
 };
 
 const MAX_FRAME = 96 * 1024; // a DO storage value caps at 128 KB; leave headroom
-const COMPACT_AT = 200; // updates before we ask someone to collapse the log
+export const COMPACT_AT = 200; // updates before we ask someone to collapse the log
+const COMPACT_RETRY = 50; // re-request every N extra updates if the first client didn't answer
+const DELETE_BATCH = 128; // DO storage.delete() caps at 128 keys per call
 const IDLE_MS = 30 * 86400000; // rooms with no traffic for a month delete themselves
 
 export class Room {
@@ -61,12 +64,36 @@ export class Room {
     const type = buf[0];
     const body = buf.slice(1); // slice, not subarray — this gets stored
 
+    if (type === T.SNAPSHOT_AT) {
+      // Bounded compaction: the client merged everything before `cutoff` and
+      // re-sealed it. Replace only keys < cutoff so any peer updates that
+      // arrived while this snapshot was in flight stay intact.
+      if (body.length < 6) return; // 4-byte cutoff + sealed payload
+      const cutoff = new DataView(body.buffer, body.byteOffset, 4).getUint32(0, false);
+      const snap = body.slice(4);
+      const currentSeq = (await this.ctx.storage.get("seq")) || 0;
+      const compactedTo = (await this.ctx.storage.get("compactedTo")) || 0;
+      if (cutoff <= compactedTo || cutoff > currentSeq) return;
+
+      const old = await this.ctx.storage.list({ prefix: "u:", end: "u:" + seq(cutoff) });
+      // Write the snapshot first so a crash mid-delete stays lossless (Yjs
+      // merges duplicate updates idempotently on replay).
+      await this.ctx.storage.put("u:" + seq(0), snap);
+      const stale = [...old.keys()].filter((k) => k !== "u:" + seq(0));
+      for (let i = 0; i < stale.length; i += DELETE_BATCH) {
+        await this.ctx.storage.delete(stale.slice(i, i + DELETE_BATCH));
+      }
+      await this.ctx.storage.put("compactedTo", cutoff);
+      await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+      return;
+    }
+
     if (type === T.SNAPSHOT) {
-      // One client has merged the whole log and re-sealed it. Everyone already
-      // has these edits, so this replaces the log rather than being broadcast.
+      // Legacy fallback for cached clients that don't echo a cutoff sequence.
       await this.ctx.storage.deleteAll();
       await this.ctx.storage.put("u:" + seq(0), body);
       await this.ctx.storage.put("seq", 1);
+      await this.ctx.storage.put("compactedTo", 1);
       await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
       return;
     }
@@ -74,8 +101,10 @@ export class Room {
     if (type !== T.UPDATE) return;
 
     const n = (await this.ctx.storage.get("seq")) || 0;
+    const compactedTo = (await this.ctx.storage.get("compactedTo")) || 0;
+    const nextSeq = n + 1;
     await this.ctx.storage.put("u:" + seq(n), body);
-    await this.ctx.storage.put("seq", n + 1);
+    await this.ctx.storage.put("seq", nextSeq);
     await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
 
     const frame = tag(T.UPDATE, body);
@@ -83,10 +112,15 @@ export class Room {
       if (peer !== ws) trySend(peer, frame);
     }
 
-    // Ask the sender to collapse the log once it gets long. Any client can do
-    // it — they all hold the key and the merged state — but the one that just
-    // wrote is certainly awake.
-    if (n + 1 >= COMPACT_AT) trySend(ws, new Uint8Array([T.COMPACT]));
+    // Ask the sender to collapse the log once it gets long. Include `nextSeq`
+    // so the resulting snapshot only replaces updates strictly before it.
+    const uncompacted = nextSeq - compactedTo;
+    if (uncompacted >= COMPACT_AT && (uncompacted === COMPACT_AT || (uncompacted - COMPACT_AT) % COMPACT_RETRY === 0)) {
+      const msg = new Uint8Array(5);
+      msg[0] = T.COMPACT;
+      new DataView(msg.buffer).setUint32(1, nextSeq, false);
+      trySend(ws, msg);
+    }
   }
 
   webSocketClose(ws) {

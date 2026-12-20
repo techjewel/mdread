@@ -94,6 +94,7 @@ export async function whoami(request, env) {
 }
 
 export async function logout(request, env, url) {
+  if (crossOrigin(request, url)) return json({ error: "Cross-origin sign-out is not allowed" }, 403);
   const token = readCookie(request, SESSION_COOKIE);
   if (token) await env.VAULT.delete(sessKey(token));
   return json({ ok: true }, 200, { "set-cookie": cookieHeader(SESSION_COOKIE, "", { maxAge: 0, url }) });

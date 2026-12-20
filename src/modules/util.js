@@ -1,6 +1,6 @@
 /* Small pure helpers shared across modules. No DOM, no state. */
 
-import { MD_RE } from "./dom.js";
+export const MD_RE = /\.(md|markdown|mdown|mkd|mkdn|mdwn|mdx|txt)$/i;
 
 export function debounce(fn, ms) {
   let t;

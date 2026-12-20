@@ -2,10 +2,12 @@
    Module scripts run after the document is parsed, so querying elements at
    import time is safe — the same assumption the original single-file app made. */
 
+import { MD_RE } from "./util.js";
+
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-export const MD_RE = /\.(md|markdown|mdown|mkd|mkdn|mdwn|mdx|txt)$/i;
+export { MD_RE };
 export const isMarkdown = (n) => MD_RE.test(n);
 export const supportsFSA = "showDirectoryPicker" in window;
 

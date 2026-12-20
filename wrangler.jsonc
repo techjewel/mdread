@@ -95,6 +95,11 @@
       "name": "AUTH_LIMIT",
       "namespace_id": "1002",
       "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      "name": "VAULT_LIMIT",
+      "namespace_id": "1004",
+      "simple": { "limit": 60, "period": 60 }
     }
   ],
   "observability": {
@@ -136,6 +141,11 @@
           "name": "AUTH_LIMIT",
           "namespace_id": "1002",
           "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "VAULT_LIMIT",
+          "namespace_id": "1004",
+          "simple": { "limit": 60, "period": 60 }
         }
       ],
       "observability": {

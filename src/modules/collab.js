@@ -28,7 +28,7 @@ import { updateSub } from "./document.js";
 import { toast } from "./ui.js";
 
 // Mirrors worker/room.js — change one, change both.
-const T = { UPDATE: 1, SNAPSHOT: 2, SYNCED: 3, PEERS: 4, COMPACT: 5 };
+const T = { UPDATE: 1, SNAPSHOT: 2, SYNCED: 3, PEERS: 4, COMPACT: 5, SNAPSHOT_AT: 6 };
 
 // Transaction origins, so the binding can tell its own echo from a peer's edit.
 const LOCAL = Symbol("collab:local");
@@ -97,15 +97,17 @@ export async function enterRoom({ id, keyStr, seed = null }) {
   let chain = Promise.resolve();
   let retry = 500;
 
-  function send(type, bytes) {
+  function send(type, bytes, prefix = null) {
     // Sealing is async, so the chain keeps frames in the order they were made.
     chain = chain
       .then(async () => {
         if (room?.ws?.readyState !== WebSocket.OPEN) return;
         const sealed = await sealBytes(key, bytes);
-        const frame = new Uint8Array(1 + sealed.length);
+        const head = prefix ? 1 + prefix.length : 1;
+        const frame = new Uint8Array(head + sealed.length);
         frame[0] = type;
-        frame.set(sealed, 1);
+        if (prefix) frame.set(prefix, 1);
+        frame.set(sealed, head);
         room.ws.send(frame);
       })
       .catch(() => {});
@@ -118,13 +120,13 @@ export async function enterRoom({ id, keyStr, seed = null }) {
     room.ws = ws;
     setStatus("connecting");
 
-    ws.onopen = () => {
-      retry = 500;
-    };
+    // Decrypting frames is async, so serialize incoming handling. Without this,
+    // a SYNCED or COMPACT frame could overtake an earlier UPDATE still awaiting
+    // WebCrypto and snapshot or mount incomplete state.
+    let recvChain = Promise.resolve();
 
-    ws.onmessage = async (e) => {
-      if (!room || typeof e.data === "string") return;
-      const buf = new Uint8Array(e.data);
+    async function handleMessage(buf) {
+      if (!room || room.ws !== ws) return;
       const type = buf[0];
       const body = buf.subarray(1);
 
@@ -147,7 +149,9 @@ export async function enterRoom({ id, keyStr, seed = null }) {
 
       if (type === T.COMPACT) {
         // We hold the key and the merged state, so we can collapse the log.
-        send(T.SNAPSHOT, Y.encodeStateAsUpdate(doc));
+        // Echo the server's cutoff sequence so concurrent updates aren't wiped.
+        if (body.byteLength >= 4) send(T.SNAPSHOT_AT, Y.encodeStateAsUpdate(doc), body.slice(0, 4));
+        else send(T.SNAPSHOT, Y.encodeStateAsUpdate(doc));
         return;
       }
 
@@ -155,6 +159,16 @@ export async function enterRoom({ id, keyStr, seed = null }) {
         onSynced();
         setStatus("on");
       }
+    }
+
+    ws.onopen = () => {
+      retry = 500;
+    };
+
+    ws.onmessage = (e) => {
+      if (!room || typeof e.data === "string") return;
+      const buf = new Uint8Array(e.data);
+      recvChain = recvChain.then(() => handleMessage(buf));
     };
 
     ws.onclose = () => {

@@ -18,7 +18,6 @@
 import { state } from "./state.js";
 import { $, $$, app, MD_RE } from "./dom.js";
 import { getText } from "./editor.js";
-import { readJSON } from "./util.js";
 import { newKey, exportKey, toB64url } from "./crypto.js";
 import { BUNDLE_V, sealBundle, openBundle, packInline, unpackInline, encodeAsset, decodeAsset } from "./bundle.js";
 import { localImageRefs, resolvePath } from "./refs.js";
@@ -26,7 +25,7 @@ import { fileAt, resetAssets } from "./assets.js";
 import { renderTree } from "./tree.js";
 import { openDoc } from "./document.js";
 import { toast } from "./ui.js";
-import { syncSoon, onVaultChange } from "./vault.js";
+import { readShares, writeShares, readTombstones, writeTombstones, syncSoon, onVaultChange } from "./vault-store.js";
 
 const MAX_PLAINTEXT = 2 * 1024 * 1024; // 2 MB of markdown is a very large folder
 const MAX_PAYLOAD = 1024 * 1024; // matches the Worker's cap
@@ -34,30 +33,11 @@ const INLINE_MAX = 8000; // base64url chars — keeps self-contained links paste
 // Raw image bytes per stored link. base64 adds a third, gzip takes little back
 // from already-compressed images, so this keeps text + images under MAX_PAYLOAD.
 const MAX_IMAGES = 640 * 1024;
-const SHARES_KEY = "markread:shares";
 
 /* ---------------- the local record of what you've shared ----------------
-   Kept so you can re-copy or revoke a link later. The key is stored too:
-   it's your own document, on your own device, and without it the entry
-   would be useless. Never sent anywhere. */
-
-export const readShares = () => {
-  const v = readJSON(SHARES_KEY);
-  return Array.isArray(v) ? v : [];
-};
-export const writeShares = (list) => localStorage.setItem(SHARES_KEY, JSON.stringify(list));
-
-/* Revocations need to survive a merge, or a share deleted on one device would
-   be resurrected by the next sync from another. Tombstones are kept for a year,
-   comfortably longer than the maximum share lifetime. */
-const TOMB_KEY = "markread:shares:removed";
-const TOMB_TTL = 400 * 86400000;
-
-export const readTombstones = () => {
-  const v = readJSON(TOMB_KEY);
-  return (Array.isArray(v) ? v : []).filter((t) => Date.now() - t.at < TOMB_TTL);
-};
-export const writeTombstones = (list) => localStorage.setItem(TOMB_KEY, JSON.stringify(list));
+   Storage helpers live in vault-store.js so the vault sync layer stays free of
+   DOM imports; re-exported here for callers that think of shares first. */
+export { readShares, writeShares, readTombstones, writeTombstones };
 
 function rememberShare(rec) {
   writeShares([rec, ...readShares().filter((s) => s.id !== rec.id)].slice(0, 200));
