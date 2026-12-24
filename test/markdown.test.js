@@ -86,6 +86,17 @@ describe("markdown rendering features", () => {
     ]);
   });
 
+  it("gives Bangla headings ids that percent-encoded links resolve to", () => {
+    renderMarkdown([`[যান](#ভূমিকা)`, `## ভূমিকা`, `## ইনস্টলেশন`].join("\n\n"));
+
+    const headings = [...reading.querySelectorAll("h2")];
+    expect(headings.map((h) => h.id)).toEqual(["ভূমিকা", "ইনস্টলেশন"]);
+
+    // marked percent-encodes the href; the browser decodes it to find the id.
+    const href = reading.querySelector("p a").getAttribute("href");
+    expect(decodeURIComponent(href.slice(1))).toBe(headings[0].id);
+  });
+
   it("marks external links noopener and defers local image srcs", () => {
     renderMarkdown(`See [docs](https://example.org/guide) and ![pic](./diagram.png)`);
 

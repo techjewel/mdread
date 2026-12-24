@@ -19,8 +19,10 @@ export function slug(s) {
     s
       .toLowerCase()
       .trim()
-      .replace(/[¶]/g, "")
-      .replace(/[^\w\s-]/g, "")
+      // Emoji leftovers: variation selectors, keycap rings and joiners that follow no letter.
+      .replace(/\p{Variation_Selector}|\p{Me}|(?<![\p{L}\p{M}])\p{Join_Control}/gu, "")
+      // Letters, marks and digits of every script stay: Bangla vowel signs are marks.
+      .replace(/[^\p{L}\p{M}\p{N}\p{Join_Control}_\s-]/gu, "")
       .replace(/\s+/g, "-")
       .replace(/-+/g, "-")
       .replace(/^-|-$/g, "") || "section"
